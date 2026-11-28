@@ -123,6 +123,55 @@ NEWS_HINT_TOKENS = {
     "news", "latest", "breaking", "today", "current", "updates", "happening",
 }
 NEWS_SEARCH_TTL_SECONDS = 1800
+
+# Soft-block detection: some backends (Bing under bot classification) answer
+# suspected bots with HTTP 200 and well-formed SERP markup whose results are
+# for a different — often random — query. 2026-11-29: bing_html/bing_rss did
+# exactly that ("cr-sqlite ..." served results for "CR"; "how to bake
+# sourdough bread" served Prague tourism), so this gate treats a response as
+# a failure unless most results share a word-boundary token with the query.
+QUERY_TOKEN_RE = re.compile(r"[a-z0-9]{2,}")
+
+
+def looks_relevant(query: str, results: list) -> bool:
+    """Cheap lexical guard: do the results actually answer the query?
+
+    Two checks:
+    1. At least a third of the results carry any word-boundary query token
+       (title, URL, or snippet).
+    2. At least one *strong* token (4+ chars, e.g. "sqlite") matches somewhere.
+       Weak tokens alone (a 2-char "cr" matching the "cr-" in an unrelated
+       domain like cr-tools.clients.google.com) are not evidence of relevance —
+       a soft-blocked Bing once answered "cr-sqlite CRDT sqlite replication"
+       with six results that only ever matched that kind of incidental "cr".
+    """
+    if not results:
+        return True
+    tokens = set(QUERY_TOKEN_RE.findall(query.lower()))
+    if not tokens:
+        return True
+
+    def matched_fraction(token_set: set[str]) -> tuple[int, int]:
+        alternation = "|".join(
+            re.escape(token) for token in sorted(token_set, key=len, reverse=True)
+        )
+        token_re = re.compile(rf"\b(?:{alternation})\b")
+        matched = 0
+        for result in results:
+            haystack = f"{result.title} {result.url} {result.snippet}".lower()
+            if token_re.search(haystack):
+                matched += 1
+        return matched, len(results)
+
+    any_matched, total = matched_fraction(tokens)
+    if any_matched * 3 < total:
+        return False
+    strong = {token for token in tokens if len(token) >= 4}
+    if strong:
+        strong_matched, _ = matched_fraction(strong)
+        if strong_matched == 0:
+            return False
+    return True
 _TRUSTED_DOMAINS = {
     "apnews.com", "reuters.com", "bbc.com", "bbc.co.uk", "theguardian.com",
     "nytimes.com", "washingtonpost.com", "dw.com", "euronews.com",
@@ -598,6 +647,12 @@ async def aggregated_search(
             results = await run_provider(name, request, count, timeout_seconds)
         except Exception as exc:  # noqa: BLE001 - provider failures must not crash the server.
             attempts.append(f"{name}: error: {exc}")
+            continue
+        if results and not looks_relevant(request.query, results):
+            # Soft-blocked provider: well-formed SERP, wrong query. Never serve
+            # it, never cache it, and demote it in the health-ordered chain.
+            attempts.append(f"{name}: irrelevant ({len(results)})")
+            record(name, None, "irrelevant results")
             continue
         record(name, results, None)
         if results:

@@ -76,20 +76,24 @@ def record(name: str, results: list[SearchResult] | None, error: str | None) -> 
         health.bump("ok")
 
 
-# Explicit preference order from live testing on the target deployment.
-# Providers not listed here go last, alphabetically.
+# Explicit preference order. Re-verified 2026-11-29: Bing soft-blocked the
+# deployment IP (bing_html and bing_rss both served unrelated SERPs with HTTP
+# 200 — see looks_relevant in search.py), and ddg_html/ddg_lite returned zero
+# results, so the HTML scrapers are demoted below the API-ish paths that kept
+# working. Providers not listed here go last, alphabetically.
 PREFERRED_ORDER = [
-    "bing_html",
-    "ddg_html",
+    "tavily",
+    "ddgs:yahoo",
     "ddgs:bing",
     "ddgs:brave",
-    "ddgs:yahoo",
     "ddgs:yandex",
+    "ddg_lite",
+    "ddg_html",
     "freeserp",
     "keenable",
     "mwmbl",
-    "4get",
-    "searxng",
+    "bing_rss",
+    "bing_html",
 ]
 
 

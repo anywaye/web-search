@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.1 (2026-11-29)
+
+### Fixed
+- `auto` chain no longer trusts well-formed but irrelevant SERPs: search
+  engines under soft-block (Bing serving random unrelated results with HTTP
+  200 for bot-flagged IPs) are detected by a lexical relevance gate,
+  skipped, and never served or cached (`looks_relevant` in `search.py`).
+- Rebalanced `PREFERRED_ORDER`: tavily and the ddgs backends first; the
+  bing_html/bing_rss and ddg_html/ddg_lite scrapers demoted — they were the
+  ones soft-blocked or emptied from the deployment IP.
+
 ## 0.1.0 (2026-11-26)
 
 ### Features

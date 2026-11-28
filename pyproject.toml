@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "anywaye-web-search"
-version = "0.1.0"
+version = "0.1.1"
 description = "MCP search aggregator: multi-provider keyless web search (Bing, DuckDuckGo, SearXNG, 4get, FreeSerp, Keenable, Mwmbl) with keyed free-tier providers (Tavily, Exa, Brave, You.com, Serper, Jina), fallback chains, deterministic ranking, caching, and SSRF-safe fetching."
 readme = "README.md"
 requires-python = ">=3.12"
